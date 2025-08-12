@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Permission Requests - Admin</title>
+  <style>
+    body { font-family: Arial, sans-serif; margin: 20px; }
+    .request { border: 1px solid #ccc; padding: 10px; margin-bottom: 10px; border-radius: 5px; }
+    button { margin-right: 5px; }
+  </style>
+</head>
+<body>
+  <h1>Pending Permission Requests</h1>
+  <div id="requests"></div>
+
+  <script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+  import { getDatabase, ref, onValue, update, remove, get } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+
+  const firebaseConfig = {
+    // your Firebase config here
+  };
+
+  const app = initializeApp(firebaseConfig);
+  const db = getDatabase(app);
+
+  const requestsDiv = document.getElementById('requests');
+
+  function renderRequest(id, data) {
+    const div = document.createElement('div');
+    div.className = 'request';
+    div.innerHTML = `
+      <p><strong>User:</strong> ${data.requester}</p>
+      <p><strong>Type:</strong> ${data.type}</p>
+      <p><strong>Amount:</strong> ${data.amount}</p>
+      <p><strong>Reason:</strong> ${data.reason}</p>
+      <p><strong>Status:</strong> ${data.status}</p>
+      <button onclick="approveRequest('${id}', '${data.requester}', '${data.type}', ${data.amount})">Accept</button>
+      <button onclick="rejectRequest('${id}')">Reject</button>
+    `;
+    requestsDiv.appendChild(div);
+  }
+
+  window.approveRequest = async function(id, username, type, amount) {
+    const userRef = ref(db, `users/${username}`);
+    const snap = await get(userRef);
+    if (!snap.exists()) {
+      alert("User not found in database.");
+      return;
+    }
+    const userData = snap.val();
+
+    if (type === "remove_days") {
+      const newDays = Math.max(0, (userData.days || 0) - amount);
+      await update(userRef, { days: newDays });
+    } else if (type === "add_credits") {
+      const newCredits = (userData.credits || 0) + amount;
+      await update(userRef, { credits: newCredits });
+    }
+
+    await update(ref(db, `permissions/${id}`), { status: "approved" });
+    alert("Request approved and user updated.");
+    location.reload();
+  };
+
+  window.rejectRequest = async function(id) {
+    await update(ref(db, `permissions/${id}`), { status: "rejected" });
+    alert("Request rejected.");
+    location.reload();
+  };
+
+  onValue(ref(db, "permissions"), snapshot => {
+    requestsDiv.innerHTML = "";
+    const data = snapshot.val();
+    for (let id in data) {
+      if (data[id].status === "pending") {
+        renderRequest(id, data[id]);
+      }
+    }
+  });
+  </script>
+</body>
+</html>
